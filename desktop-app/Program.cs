@@ -50,6 +50,8 @@ namespace EsisRobloxManager
         // Launcher controls
         private ComboBox _installCombo;
         private Label _installPathLabel;
+        private Button _multiRobloxBtn;
+        private Label _multiRobloxStatus;
 
         // Cleaner controls
         private TextBox _assetInput;
@@ -66,6 +68,9 @@ namespace EsisRobloxManager
         // Account controls
         private TextBox _cookieInput;
         private Label _accountInfoLabel;
+        private ListBox _savedAccountsList;
+        private List<SavedAccount> _savedAccounts = new List<SavedAccount>();
+        private string _pendingCookie = "";
 
         // Log controls
         private TextBox _logBox;
@@ -91,13 +96,23 @@ namespace EsisRobloxManager
 
             BuildLayout();
             LoadRobloxInstalls();
+            RefreshSavedAccountsUI();
             SwitchPage("launcher");
+
+            FormClosing += delegate { MultiRobloxManager.Disable(); };
 
             // Load saved DPAPI cookie on startup
             string saved = CookieStore.LoadCookie();
             if (!string.IsNullOrEmpty(saved))
             {
+                _pendingCookie = saved;
                 _client.SetCookie(saved);
+                CheckLoginAsync();
+            }
+            else if (_savedAccounts.Count > 0)
+            {
+                _pendingCookie = _savedAccounts[0].Cookie;
+                _client.SetCookie(_savedAccounts[0].Cookie);
                 CheckLoginAsync();
             }
             else
@@ -330,7 +345,23 @@ namespace EsisRobloxManager
             card.Controls.Add(launchBtn);
             card.Controls.Add(openCleanerShortcut);
 
-            Panel linksCard = MakeCard(278, 118);
+            Panel multiCard = MakeCard(272, 118);
+            Label multiTitle = new Label { Text = "Multi-Roblox (Multiple Accounts at Once)", Location = new Point(18, 14), Size = new Size(360, 20), ForeColor = TextMuted, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            _multiRobloxStatus = new Label
+            {
+                Text = "OFF — Close any open Roblox windows first, then turn ON to launch multiple accounts at once.",
+                Location = new Point(18, 38),
+                Size = new Size(645, 22),
+                ForeColor = TextMuted
+            };
+            _multiRobloxBtn = MakeActionButton("Enable Multi-Roblox", Color.FromArgb(40, 47, 60), 190);
+            _multiRobloxBtn.Location = new Point(18, 68);
+            _multiRobloxBtn.Click += delegate { ToggleMultiRoblox(); };
+            multiCard.Controls.Add(multiTitle);
+            multiCard.Controls.Add(_multiRobloxStatus);
+            multiCard.Controls.Add(_multiRobloxBtn);
+
+            Panel linksCard = MakeCard(406, 118);
             Label linksTitle = new Label { Text = "Quick Roblox Links", Location = new Point(18, 16), Size = new Size(260, 20), ForeColor = TextMuted, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
             Button bHome = MakeActionButton("Roblox Home", Color.FromArgb(35, 41, 53), 130);
             bHome.Location = new Point(18, 48);
@@ -357,6 +388,7 @@ namespace EsisRobloxManager
             page.Controls.Add(header);
             page.Controls.Add(sub);
             page.Controls.Add(card);
+            page.Controls.Add(multiCard);
             page.Controls.Add(linksCard);
             return page;
         }
@@ -477,7 +509,7 @@ namespace EsisRobloxManager
 
             Label header = new Label
             {
-                Text = "Roblox Account",
+                Text = "Roblox Accounts",
                 Location = new Point(0, 0),
                 Size = new Size(500, 34),
                 Font = new Font("Segoe UI", 17f, FontStyle.Bold),
@@ -485,17 +517,17 @@ namespace EsisRobloxManager
             };
             Label sub = new Label
             {
-                Text = "Your .ROBLOSECURITY cookie is stored locally using Windows DPAPI encryption and is never sent anywhere except roblox.com.",
+                Text = "Save multiple Roblox accounts locally (Windows DPAPI encrypted) and switch with one click. Never share your cookie.",
                 Location = new Point(0, 34),
-                Size = new Size(680, 36),
+                Size = new Size(680, 26),
                 ForeColor = TextMuted
             };
 
-            Panel card = MakeCard(82, 230);
-            Label lbl = new Label { Text = "Paste your .ROBLOSECURITY cookie", Location = new Point(18, 16), Size = new Size(340, 20), ForeColor = TextMuted, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            Panel card = MakeCard(68, 228);
+            Label lbl = new Label { Text = "Add / Update Account — Method 1: .ROBLOSECURITY Cookie", Location = new Point(18, 14), Size = new Size(460, 20), ForeColor = TextMuted, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
             _cookieInput = new TextBox
             {
-                Location = new Point(18, 42),
+                Location = new Point(18, 39),
                 Size = new Size(645, 28),
                 BackColor = BgInput,
                 ForeColor = TextMain,
@@ -503,8 +535,8 @@ namespace EsisRobloxManager
                 UseSystemPasswordChar = true
             };
 
-            Button saveBtn = MakeActionButton("Save & Sign In", Accent, 150);
-            saveBtn.Location = new Point(18, 86);
+            Button saveBtn = MakeActionButton("Save & Sign In", Accent, 140);
+            saveBtn.Location = new Point(18, 80);
             saveBtn.Click += delegate
             {
                 string val = _cookieInput.Text.Trim();
@@ -513,46 +545,109 @@ namespace EsisRobloxManager
                     MessageBox.Show("Paste your .ROBLOSECURITY cookie first.", "Esi's Roblox Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
+                _pendingCookie = val;
                 _client.SetCookie(val);
                 CookieStore.SaveCookie(val);
                 _cookieInput.Clear();
                 CheckLoginAsync();
             };
 
-            Button testBtn = MakeActionButton("Check Login", Color.FromArgb(40, 47, 60), 130);
-            testBtn.Location = new Point(178, 86);
+            Button browserBtn = MakeActionButton("Method 2: Browser Guide", Color.FromArgb(40, 47, 60), 195);
+            browserBtn.Location = new Point(168, 80);
+            browserBtn.Click += delegate
+            {
+                OpenUrl("https://www.roblox.com/home");
+                MessageBox.Show(
+                    "Browser Sign-In Steps (safe, no scripts):\n\n" +
+                    "1. Log in to the Roblox account in your browser (we just opened roblox.com).\n" +
+                    "2. Press F12 to open DevTools.\n" +
+                    "   • Firefox: click Storage → Cookies → https://www.roblox.com\n" +
+                    "   • Chrome/Edge: click Application → Cookies → https://www.roblox.com\n" +
+                    "3. Find .ROBLOSECURITY, double-click its Value, copy it, and paste it in this box!\n\n" +
+                    "Note: Username/password login inside desktop apps is blocked by Roblox CAPTCHAs, so cookie sign-in is the safest method.",
+                    "Sign In with Browser", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+
+            Button testBtn = MakeActionButton("Check Login", Color.FromArgb(40, 47, 60), 120);
+            testBtn.Location = new Point(373, 80);
             testBtn.Click += delegate { CheckLoginAsync(); };
 
-            Button clearBtn = MakeActionButton("Clear & Sign Out", Danger, 145);
-            clearBtn.Location = new Point(318, 86);
+            Button clearBtn = MakeActionButton("Sign Out", Danger, 110);
+            clearBtn.Location = new Point(503, 80);
             clearBtn.Click += delegate
             {
                 CookieStore.ClearCookie();
+                _pendingCookie = "";
                 _client.SetCookie("");
                 _user = null;
                 UpdateStatus(false, "Not signed in");
-                _accountInfoLabel.Text = "Signed out. Local session cookie deleted.";
-                AppendLog("Cleared saved Roblox session cookie.");
+                _accountInfoLabel.Text = "Signed out of active session. (Saved accounts remain in the list below until you remove them.)";
+                AppendLog("Signed out of active Roblox session.");
             };
 
             _accountInfoLabel = new Label
             {
                 Text = "Never share your .ROBLOSECURITY cookie with anyone or paste it into untrusted websites.",
-                Location = new Point(18, 142),
-                Size = new Size(645, 60),
+                Location = new Point(18, 134),
+                Size = new Size(645, 72),
                 ForeColor = TextMuted
             };
 
             card.Controls.Add(lbl);
             card.Controls.Add(_cookieInput);
             card.Controls.Add(saveBtn);
+            card.Controls.Add(browserBtn);
             card.Controls.Add(testBtn);
             card.Controls.Add(clearBtn);
             card.Controls.Add(_accountInfoLabel);
 
+            Panel savedCard = MakeCard(312, 210);
+            Label savedTitle = new Label { Text = "Saved Accounts (Click to Switch)", Location = new Point(18, 14), Size = new Size(340, 20), ForeColor = TextMuted, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            _savedAccountsList = new ListBox
+            {
+                Location = new Point(18, 40),
+                Size = new Size(470, 148),
+                BackColor = BgInput,
+                ForeColor = TextMain,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9.8f, FontStyle.Regular)
+            };
+
+            Button useAccountBtn = MakeActionButton("Switch Active", Accent, 155);
+            useAccountBtn.Location = new Point(506, 40);
+            useAccountBtn.Click += delegate
+            {
+                int idx = _savedAccountsList.SelectedIndex;
+                if (idx < 0 || idx >= _savedAccounts.Count) return;
+                SavedAccount acc = _savedAccounts[idx];
+                _pendingCookie = acc.Cookie;
+                _client.SetCookie(acc.Cookie);
+                CookieStore.SaveCookie(acc.Cookie);
+                AppendLog("Switching active account to @" + acc.Username + "...");
+                CheckLoginAsync();
+            };
+
+            Button removeAccountBtn = MakeActionButton("Remove Saved", Danger, 155);
+            removeAccountBtn.Location = new Point(506, 86);
+            removeAccountBtn.Click += delegate
+            {
+                int idx = _savedAccountsList.SelectedIndex;
+                if (idx < 0 || idx >= _savedAccounts.Count) return;
+                SavedAccount acc = _savedAccounts[idx];
+                AccountStore.Remove(acc.UserId);
+                AppendLog("Removed saved account @" + acc.Username + ".");
+                RefreshSavedAccountsUI();
+            };
+
+            savedCard.Controls.Add(savedTitle);
+            savedCard.Controls.Add(_savedAccountsList);
+            savedCard.Controls.Add(useAccountBtn);
+            savedCard.Controls.Add(removeAccountBtn);
+
             page.Controls.Add(header);
             page.Controls.Add(sub);
             page.Controls.Add(card);
+            page.Controls.Add(savedCard);
             return page;
         }
 
@@ -680,20 +775,70 @@ namespace EsisRobloxManager
             }
         }
 
+        private void ToggleMultiRoblox()
+        {
+            if (MultiRobloxManager.IsEnabled)
+            {
+                MultiRobloxManager.Disable();
+                _multiRobloxBtn.Text = "Enable Multi-Roblox";
+                _multiRobloxBtn.BackColor = Color.FromArgb(40, 47, 60);
+                _multiRobloxStatus.Text = "OFF — Close any open Roblox windows first, then turn ON to launch multiple accounts at once.";
+                _multiRobloxStatus.ForeColor = TextMuted;
+                AppendLog("Multi-Roblox disabled.");
+            }
+            else
+            {
+                string msg;
+                bool ok = MultiRobloxManager.Enable(out msg);
+                if (ok)
+                {
+                    _multiRobloxBtn.Text = "Disable Multi-Roblox";
+                    _multiRobloxBtn.BackColor = Success;
+                    _multiRobloxStatus.Text = msg;
+                    _multiRobloxStatus.ForeColor = Success;
+                    AppendLog("Multi-Roblox ENABLED (holding ROBLOX_singletonMutex).");
+                }
+                else
+                {
+                    _multiRobloxStatus.Text = msg;
+                    _multiRobloxStatus.ForeColor = Warn;
+                    AppendLog("Multi-Roblox could not start: " + msg);
+                    MessageBox.Show(msg, "Multi-Roblox", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        private void RefreshSavedAccountsUI()
+        {
+            _savedAccounts = AccountStore.LoadAll();
+            if (_savedAccountsList == null) return;
+            _savedAccountsList.Items.Clear();
+            foreach (var acc in _savedAccounts)
+            {
+                _savedAccountsList.Items.Add(acc.DisplayName + " (@" + acc.Username + " — ID " + acc.UserId + ")");
+            }
+        }
+
         private void CheckLoginAsync()
         {
             UpdateStatus(false, "Checking login...");
+            string cookieSnapshot = _pendingCookie;
             Task.Run(delegate
             {
                 try
                 {
                     RobloxUser u = _client.GetAuthenticatedUser();
                     _user = u;
+                    if (!string.IsNullOrEmpty(cookieSnapshot))
+                    {
+                        AccountStore.SaveOrUpdate(u, cookieSnapshot);
+                    }
                     UpdateStatus(true, "@" + u.Name);
                     AppendLog("Signed in as " + u.DisplayName + " (@" + u.Name + ", ID " + u.Id + ")");
                     BeginInvoke(new Action(delegate
                     {
-                        _accountInfoLabel.Text = "Connected as " + u.DisplayName + " (@" + u.Name + ", ID " + u.Id + ").";
+                        RefreshSavedAccountsUI();
+                        _accountInfoLabel.Text = "Connected as " + u.DisplayName + " (@" + u.Name + ", ID " + u.Id + "). Saved locally in your account list!";
                     }));
                 }
                 catch (Exception ex)
