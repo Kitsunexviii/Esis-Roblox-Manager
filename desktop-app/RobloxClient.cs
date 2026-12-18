@@ -125,6 +125,141 @@ namespace EsisRobloxManager
         }
     }
 
+    public class SavedAccount
+    {
+        public long UserId;
+        public string Username;
+        public string DisplayName;
+        public string Cookie;
+    }
+
+    public static class AccountStore
+    {
+        private static readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+
+        private static string StoreDir
+        {
+            get
+            {
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "EsisRobloxManager");
+            }
+        }
+
+        private static string AccountsPath
+        {
+            get { return Path.Combine(StoreDir, "accounts.dat"); }
+        }
+
+        public static List<SavedAccount> LoadAll()
+        {
+            try
+            {
+                if (!File.Exists(AccountsPath)) return new List<SavedAccount>();
+                byte[] encrypted = File.ReadAllBytes(AccountsPath);
+                byte[] plain = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+                string text = Encoding.UTF8.GetString(plain);
+                List<SavedAccount> list = _json.Deserialize<List<SavedAccount>>(text);
+                return list ?? new List<SavedAccount>();
+            }
+            catch
+            {
+                return new List<SavedAccount>();
+            }
+        }
+
+        public static void SaveAll(List<SavedAccount> accounts)
+        {
+            if (!Directory.Exists(StoreDir)) Directory.CreateDirectory(StoreDir);
+            string text = _json.Serialize(accounts ?? new List<SavedAccount>());
+            byte[] plain = Encoding.UTF8.GetBytes(text);
+            byte[] encrypted = ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser);
+            File.WriteAllBytes(AccountsPath, encrypted);
+        }
+
+        public static void SaveOrUpdate(RobloxUser user, string cookie)
+        {
+            if (user == null || string.IsNullOrEmpty(cookie)) return;
+            List<SavedAccount> list = LoadAll();
+            SavedAccount existing = list.FirstOrDefault(a => a.UserId == user.Id);
+            if (existing != null)
+            {
+                existing.Username = user.Name;
+                existing.DisplayName = user.DisplayName;
+                existing.Cookie = cookie.Trim();
+            }
+            else
+            {
+                list.Add(new SavedAccount
+                {
+                    UserId = user.Id,
+                    Username = user.Name,
+                    DisplayName = user.DisplayName,
+                    Cookie = cookie.Trim()
+                });
+            }
+            SaveAll(list);
+        }
+
+        public static void Remove(long userId)
+        {
+            List<SavedAccount> list = LoadAll();
+            list.RemoveAll(a => a.UserId == userId);
+            SaveAll(list);
+        }
+    }
+
+    public static class MultiRobloxManager
+    {
+        private static Mutex _singletonMutex = null;
+
+        public static bool IsEnabled
+        {
+            get { return _singletonMutex != null; }
+        }
+
+        public static bool Enable(out string statusMessage)
+        {
+            if (_singletonMutex != null)
+            {
+                statusMessage = "Multi-Roblox is already active.";
+                return true;
+            }
+
+            try
+            {
+                bool createdNew;
+                Mutex m = new Mutex(true, "ROBLOX_singletonMutex", out createdNew);
+                if (!createdNew)
+                {
+                    m.Close();
+                    statusMessage = "Roblox is already running! Close all open Roblox windows first, then click Enable Multi-Roblox again.";
+                    return false;
+                }
+
+                _singletonMutex = m;
+                statusMessage = "Multi-Roblox is ACTIVE! You can now launch multiple Roblox accounts at once while this app stays open.";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                statusMessage = "Could not enable Multi-Roblox: " + ex.Message;
+                return false;
+            }
+        }
+
+        public static void Disable()
+        {
+            if (_singletonMutex != null)
+            {
+                try { _singletonMutex.ReleaseMutex(); } catch { }
+                try { _singletonMutex.Close(); } catch { }
+                _singletonMutex = null;
+            }
+        }
+    }
+
     public static class RobloxLocator
     {
         public static List<RobloxInstall> FindInstallations()
