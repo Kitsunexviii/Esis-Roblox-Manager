@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Esi's Roblox Manager</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon-96.png" alt="" class="logo" />
+        <div>
+          <h1>Esi's Roblox Manager</h1>
+          <p class="subtitle">Safely unequip one accessory from your saved Roblox outfits without touching anything else.</p>
+        </div>
+      </div>
+
+      <div id="account-pill" class="account-pill loading">
+        <span class="dot"></span>
+        <span id="account-text">Checking Roblox login...</span>
+        <button id="retry-login-btn" class="btn-ghost-sm hidden" type="button">Retry</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="step-header">
+        <span class="step-badge">1</span>
+        <h2>Enter the accessory ID or catalog link</h2>
+      </div>
+      <p class="hint">
+        Scanning is <strong>100% read-only</strong>. You'll see the item thumbnail, every matching outfit, and a backup option before anything is changed.
+      </p>
+
+      <form id="scan-form" class="input-row">
+        <input
+          id="asset-input"
+          type="text"
+          placeholder="Example: 123456789 or https://www.roblox.com/catalog/123456789/..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="scan-btn" class="btn btn-primary" type="submit">Scan Outfits</button>
+        <button id="stop-scan-btn" class="btn btn-secondary hidden" type="button">Stop</button>
+      </form>
+
+      <div id="input-error" class="alert alert-error hidden"></div>
+
+      <div id="scan-progress-wrap" class="progress-wrap hidden">
+        <div class="progress-meta">
+          <span id="scan-progress-label">Preparing scan...</span>
+          <span id="scan-progress-count">0 / 0</span>
+        </div>
+        <div class="progress-bar">
+          <div id="scan-progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="results-section" class="card hidden">
+      <div class="step-header">
+        <span class="step-badge">2</span>
+        <h2>Review matched outfits &amp; back up</h2>
+      </div>
+
+      <div id="asset-summary" class="asset-summary">
+        <div class="asset-thumb-wrap">
+          <img id="asset-thumb" alt="Accessory thumbnail" class="asset-thumb hidden" />
+          <div id="asset-thumb-fallback" class="asset-thumb-fallback">ID</div>
+        </div>
+        <div class="asset-info">
+          <div class="asset-name" id="asset-name">—</div>
+          <div class="asset-meta" id="asset-meta">—</div>
+        </div>
+        <div class="stats-row">
+          <div class="stat">
+            <span class="stat-val" id="stat-total">0</span>
+            <span class="stat-label">Scanned</span>
+          </div>
+          <div class="stat accent">
+            <span class="stat-val" id="stat-matched">0</span>
+            <span class="stat-label">Matched</span>
+          </div>
+          <div class="stat">
+            <span class="stat-val" id="stat-unaffected">0</span>
+            <span class="stat-label">Unaffected</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="no-matches-banner" class="alert alert-info hidden">
+        None of your saved editable outfits are wearing this exact Asset ID. Check the most-worn items found across your scanned outfits below — it might be a slightly different ID (like the Left/Right half or a reupload)!
+      </div>
+
+      <div id="common-items-section" class="common-items-section hidden">
+        <div class="common-items-header">
+          <h3>Most-worn items found in your scanned outfits</h3>
+          <span class="hint-inline">Click any item to check which outfits wear it (no re-scan needed).</span>
+        </div>
+        <div id="common-items-list" class="common-items-list"></div>
+      </div>
+
+      <div id="actions-area" class="hidden">
+        <div class="safety-note">
+          <strong>Safety protection enabled:</strong> Only this accessory ID is removed. All other accessories, layered clothing metadata (<code>meta</code>), body colors, scales, avatar type, and outfit names are preserved and re-verified after every update. If anything ever looks off, the batch stops automatically.
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <button id="backup-btn" class="btn btn-secondary" type="button">Download Backup (.json)</button>
+            <button id="test-one-btn" class="btn btn-secondary" type="button">Test on 1 Outfit First</button>
+            <button id="apply-btn" class="btn btn-danger" type="button">Remove from Selected (0)</button>
+            <button id="stop-apply-btn" class="btn btn-secondary hidden" type="button">Stop</button>
+          </div>
+          <div class="toolbar-right">
+            <button id="select-all-btn" class="btn-link" type="button">Select all</button>
+            <button id="select-none-btn" class="btn-link" type="button">Select none</button>
+          </div>
+        </div>
+
+        <div id="apply-progress-wrap" class="progress-wrap hidden">
+          <div class="progress-meta">
+            <span id="apply-progress-label">Updating outfits...</span>
+            <span id="apply-progress-count">0 / 0</span>
+          </div>
+          <div class="progress-bar">
+            <div id="apply-progress-fill" class="progress-fill danger"></div>
+          </div>
+        </div>
+
+        <div id="apply-banner" class="alert hidden"></div>
+
+        <div id="outfit-list" class="outfit-list"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="step-header">
+        <span class="step-badge secondary">↺</span>
+        <h2>Restore from backup (optional)</h2>
+      </div>
+      <p class="hint">
+        If you ever want to undo changes, pick a backup JSON file downloaded from this tool and it will restore your saved outfits back to their exact backed-up state.
+      </p>
+      <div class="restore-row">
+        <label class="btn btn-secondary file-label" for="restore-file-input">Choose Backup JSON…</label>
+        <input id="restore-file-input" type="file" accept="application/json,.json" class="hidden" />
+        <span id="restore-summary" class="restore-summary">No backup file loaded.</span>
+        <button id="restore-run-btn" class="btn btn-primary hidden" type="button">Restore Outfits</button>
+        <button id="restore-stop-btn" class="btn btn-secondary hidden" type="button">Stop</button>
+      </div>
+      <div id="restore-banner" class="alert hidden"></div>
+    </section>
+
+    <details class="card log-card">
+      <summary>Activity log <span id="log-count" class="log-count">(0)</span></summary>
+      <div id="log-output" class="log-output"></div>
+    </details>
+  </div>
+
+  <script src="roblox-api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
