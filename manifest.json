@@ -1,0 +1,46 @@
+{
+  "manifest_version": 2,
+  "name": "Esi's Roblox Manager",
+  "version": "1.1.0",
+  "description": "Safely manage saved Roblox outfits and unequip specific accessories right inside your Roblox tab without breaking body colors, scales, or layered clothing metadata.",
+  "icons": {
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "https://*.roblox.com/*"
+  ],
+  "browser_action": {
+    "default_title": "Esi's Roblox Manager",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "96": "icons/icon-96.png"
+    }
+  },
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": false
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.roblox.com/*"],
+      "js": ["content-overlay.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    "app.html",
+    "app.css",
+    "app.js",
+    "roblox-api.js",
+    "icons/*"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "roblox-outfit-accessory-remover@local",
+      "strict_min_version": "102.0"
+    }
+  }
+}
